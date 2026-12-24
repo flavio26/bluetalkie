@@ -1,0 +1,28 @@
+import sys, os, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).parent / "python-libs"))
+from playwright.sync_api import sync_playwright
+ROOT = pathlib.Path(os.path.expanduser("~/Desktop/APK/BlueTalkie")); OUT = pathlib.Path(os.path.expanduser("~/.aki/tmp/bt"))
+fails=[]
+def ok(c,m): print(("OK  " if c else "FAIL ")+m); c or fails.append(m)
+with sync_playwright() as p:
+    b = p.chromium.launch(channel="chrome", headless=True, args=["--allow-file-access-from-files"])
+    pg = b.new_context(viewport={"width":412,"height":915}, device_scale_factor=2, has_touch=True).new_page()
+    errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto((ROOT/"index.html").as_uri()); pg.wait_for_timeout(800)
+    st=lambda: pg.evaluate("BT.state.me")
+    pg.click("#chUp"); pg.wait_for_timeout(200); ok(st()["channel"]==2,"chUp -> canal 2")
+    pg.click("#chDown"); pg.click("#chDown"); pg.wait_for_timeout(200); ok(st()["channel"] in (16,1),"chDown wrap/limite: %s"%st()["channel"])
+    pg.keyboard.down("Space"); pg.wait_for_timeout(300); ok(st()["ptt"],"espacio -> TX"); pg.keyboard.up("Space"); pg.wait_for_timeout(200); ok(not st()["ptt"],"soltar -> fin TX")
+    pg.click("#latch"); pg.wait_for_timeout(100); box=pg.locator("#ptt").bounding_box(); pg.mouse.click(box["x"]+50,box["y"]+50); pg.wait_for_timeout(300)
+    ok(st()["ptt"],"bloqueo: toque -> TX fijo"); pg.mouse.click(box["x"]+50,box["y"]+50); pg.wait_for_timeout(300); ok(not st()["ptt"],"bloqueo: segundo toque -> fin")
+    pg.click("#latch")
+    while st()["channel"]!=1: pg.click("#chUp"); pg.wait_for_timeout(120)
+    pg.click("#kRadar"); pg.wait_for_timeout(600); pg.click("#connectAll"); pg.wait_for_timeout(1600)
+    ok(len(pg.evaluate("BT.state.roster"))>=3,"conectar todos -> roster %d"%len(pg.evaluate("BT.state.roster")))
+    pg.click("#sheetRadar [data-close]"); pg.wait_for_timeout(400)
+    pg.click("#kMenu"); pg.wait_for_timeout(500); pg.click("[data-color='3']"); pg.fill("#inName","Pepe"); pg.locator("#inName").blur(); pg.wait_for_timeout(300)
+    ok(st()["color"]==3,"color azul"); ok(st()["name"]=="Pepe","nombre Pepe: %r"%st()["name"])
+    pg.keyboard.press("Escape"); pg.evaluate("BT.back()"); pg.wait_for_timeout(500)
+    pg.screenshot(path=str(OUT/"blue.png"))
+    ok(not errs,"sin errores JS %s"%errs)
+print("FALLOS:",len(fails))

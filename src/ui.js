@@ -116,7 +116,7 @@
     if (me.ptt) t = 'TX ▶ ' + (members ? 'TE OYEN ' + members : 'NADIE CONECTADO');
     else if (S.talking.length) t = '◀ ' + S.talking.map(function (x) { return x.name || 'ALGUIEN'; }).join(' + ');
     else if (S.msg && now < S.msgUntil) t = S.msg;
-    else if (!me.btOn && !me.wifi) t = 'BLUETOOTH APAGADO';
+    else if (!me.btOn && !me.wifi) t = me.desktop ? 'SIN RED LOCAL' : 'BLUETOOTH APAGADO';
     else if (S.upd.has && !members) t = 'NUEVA VERSION ' + S.upd.latest.replace(/^v/i, '') + ' · PULSA MENU';
     else if (members) t = (me.name || '') + ' · ' + members + (members === 1 ? ' EN CANAL' : ' EN CANAL');
     else if (S.roster.length) t = 'COMPAÑEROS EN OTRO CANAL';
@@ -414,6 +414,7 @@
     else if (st === 'installing') { btn.innerHTML = '<span class="spin"></span> Abriendo instalador…'; sub = 'Pulsa “Actualizar” o “Instalar” en la ventana de Android'; }
     else if (st === 'ready') { btn.textContent = 'Instalar'; sub = 'Descargada y comprobada'; }
     else if (st === 'permission') { btn.textContent = 'Dar permiso e instalar'; sub = 'Activa “Permitir de esta fuente” para BlueTalkie y vuelve'; }
+    else if (S.me.desktop) { btn.textContent = 'Descargar'; sub = 'se abre la página de descarga'; }
     else btn.textContent = 'Actualizar ahora';
     $('updSub').textContent = 'Tienes la ' + (u.current || '') + ' · ' + sub;
   }
@@ -434,6 +435,7 @@
   function renderGate() {
     var g = $('gate'), title, text, btn, alt;
     if (!S.perms.ok) { title = 'Enciende tu walkie'; text = 'BlueTalkie necesita Bluetooth para encontrar a tus compañeros cercanos y el micrófono para hablar. No necesita Internet ni guarda nada fuera del móvil.'; btn = 'Dar permisos'; alt = 'Abrir ajustes de la app'; }
+    else if (S.me.desktop) { title = 'Sin red local'; text = 'Conecta este PC a la misma Wi-Fi o red que tus compañeros (vale la zona Wi-Fi de un móvil). En cuanto haya red, BlueTalkie los busca solo.'; btn = null; alt = 'Abrir ajustes de red'; }
     else if (!S.me.btAvailable) { title = 'Sin Bluetooth'; text = 'Este móvil no tiene Bluetooth compatible.'; btn = null; alt = null; }
     else if (!S.me.btOn) { title = 'Bluetooth apagado'; text = 'Enciende el Bluetooth para hablar con los walkies cercanos, o conéctate a la misma Wi-Fi que tus compañeros (vale la zona Wi-Fi de un móvil).'; btn = 'Encender Bluetooth'; alt = 'Abrir ajustes de Bluetooth'; }
     var show = !gateOk() && S.gotState;

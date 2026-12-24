@@ -1,0 +1,5 @@
+/* BlueTalkie PC: oculta lo que solo tiene sentido en el móvil (Bluetooth, vibración) */
+.desk #bondedTitle, .desk #bondedHint, .desk #bondedList, .desk #btSettings, .desk #mBt,
+.desk .tog:has(#oVib), .desk .lcd .bt { display: none !important; }
+/* en una ventana de escritorio, el walkie centrado y sin pasarse de alto */
+.desk body { overscroll-behavior: none; }

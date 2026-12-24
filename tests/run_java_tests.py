@@ -10,9 +10,11 @@ out = ROOT / 'tests/build'
 if out.exists(): shutil.rmtree(out)
 out.mkdir(parents=True)
 subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '-d', str(out), *map(str, core), str(ROOT / 'tests/java/CoreTest.java'),
-                str(ROOT / 'tests/java/com/flavio26/bluetalkie/NetTest.java')], check=True)
+                str(ROOT / 'tests/java/com/flavio26/bluetalkie/NetTest.java'),
+                *map(str, sorted((ROOT / 'desktop/java').rglob('*.java'))),
+                str(ROOT / 'tests/java/com/flavio26/bluetalkie/DeskTest.java')], check=True)
 codes = []
-for main in ('CoreTest', 'com.flavio26.bluetalkie.NetTest'):
+for main in ('CoreTest', 'com.flavio26.bluetalkie.NetTest', 'com.flavio26.bluetalkie.DeskTest'):
     print(f'== {main}')
     codes.append(subprocess.run([str(jdk / 'java.exe'), '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', str(out), main]).returncode)
 r = type('R', (), {'returncode': max(codes)})

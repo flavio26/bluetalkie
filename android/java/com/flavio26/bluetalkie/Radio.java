@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** El walkie: une Bluetooth (BtTransport), la malla (Mesh) y el audio (AudioIO + Mixer). */
+/** El walkie: une Bluetooth (BtTransport), Wi-Fi local (WifiTransport), la malla (Mesh) y el audio (AudioIO + Mixer). */
 final class Radio implements BtTransport.Callback, Mesh.Listener {
 
     interface Ui { void emit(String type, JSONObject data); }
@@ -38,6 +38,7 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
     final Mixer mixer = new Mixer();
     final AudioIO audio = new AudioIO(mixer);
     final BtTransport bt;
+    final WifiTransport wifi;
     private volatile Ui ui;
     volatile Notifier notifier;
 
@@ -46,7 +47,7 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
     private int color, channel;
     private boolean radioFx, roger, autoJoin, vibrate;
     private final Set<Integer> favorites = new HashSet<Integer>();
-    private final Map<String, Long> lastAttempt = new HashMap<String, Long>();
+    private final Map<String, Long> lastAttempt = new java.util.concurrent.ConcurrentHashMap<String, Long>(); // UI (puente JS) y temporizador
 
     static final class Talker { int id, channel, session; String name = ""; int color; long lastAudio, since; }
     private final Map<Integer, Talker> talkers = new HashMap<Integer, Talker>();
@@ -83,13 +84,18 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
         mixer.setRadio(radioFx);
         bt = new BtTransport(ctx, this);
         bt.setProfile(nodeId, name, color, channel);
+        wifi = new WifiTransport(ctx, this);
+        wifi.setProfile(nodeId, name, color, channel);
     }
 
     static int clampCh(int c) { return c < 1 ? 1 : c > CHANNELS ? CHANNELS : c; }
 
     void setUi(Ui u) { ui = u; emitAll(); }
 
+    private final Runnable stopLinks = new Runnable() { public void run() { bt.stop(); wifi.stop(); } };
+
     synchronized void start() {
+        main.removeCallbacks(stopLinks); // apagar y encender rápido: que la parada pendiente no apague la radio ya encendida
         if (!started) {
             started = true;
             audio.startPlayback();
@@ -97,13 +103,14 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
             main.post(fastTick);
         }
         if (bt.enabled()) bt.start();
+        wifi.start(); // la Wi-Fi local funciona aunque el Bluetooth esté apagado
         emitState();
     }
 
     synchronized void shutdown() {
         if (ptt) ptt(false);
         try { mesh.bye(); } catch (Throwable ignored) {}
-        main.postDelayed(new Runnable() { public void run() { bt.stop(); } }, 150);
+        main.postDelayed(stopLinks, 150);
         audio.stopPlayback();
         main.removeCallbacks(tick); main.removeCallbacks(fastTick);
         started = false;
@@ -126,6 +133,7 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
         prefs.edit().putString("name", name).putInt("color", color).putInt("channel", channel).apply();
         mesh.setProfile(name, color, channel);
         bt.setProfile(nodeId, name, color, channel);
+        wifi.setProfile(nodeId, name, color, channel);
         if (chChanged) {
             synchronized (talkers) { for (Integer id : talkers.keySet()) mixer.end(id); talkers.clear(); }
             emitRx();
@@ -185,18 +193,65 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
     }
 
     void connect(String key) {
-        BtTransport.Peer p = bt.peer(key);
+        BtTransport.Peer p = peer(key);
         if (p == null) return;
         if (p.nodeId != 0) { synchronized (favorites) { favorites.add(p.nodeId); } saveFavorites(); }
-        lastAttempt.put(key, System.currentTimeMillis());
-        bt.connect(key);
+        // si el mismo walkie está también en la Wi-Fi, mejor por ahí (más alcance y calidad)
+        BtTransport.Peer w = "wifi".equals(p.transport) ? p : wifiPeer(p.nodeId);
+        if (w != null && System.currentTimeMillis() - w.seen < 6000 && !wifi.failing(w)) p = w;
+        lastAttempt.put(p.key, System.currentTimeMillis());
+        dial(p, false);
+        if ("wifi".equals(p.transport)) {
+            // si por Wi-Fi no entra (router que aísla móviles), probar por Bluetooth sin que el usuario tenga que hacer nada
+            final int id = p.nodeId;
+            main.postDelayed(new Runnable() { public void run() {
+                if (mesh.isDirect(id)) return;
+                BtTransport.Peer b = blePeer(id);
+                if (b != null && !b.connecting) { lastAttempt.put(b.key, System.currentTimeMillis()); bt.connect(b.key); }
+            } }, 6500);
+        }
+    }
+
+    private BtTransport.Peer blePeer(int id) {
+        if (id == 0) return null;
+        for (BtTransport.Peer b : bt.peers()) if ("ble".equals(b.transport) && b.nodeId == id) return b;
+        return null;
+    }
+
+    private BtTransport.Peer peer(String key) {
+        return key != null && key.startsWith("wifi:") ? wifi.peer(key) : bt.peer(key);
+    }
+
+    private BtTransport.Peer wifiPeer(int id) {
+        if (id == 0) return null;
+        return wifi.peer("wifi:" + Integer.toHexString(id));
+    }
+
+    private void dial(BtTransport.Peer p, boolean quiet) {
+        if ("wifi".equals(p.transport)) wifi.connect(p.key, quiet); else bt.connect(p.key);
+    }
+
+    /** Todos los walkies vistos, por Wi-Fi o Bluetooth (BLE), con la Wi-Fi primero. */
+    private List<BtTransport.Peer> reachable() {
+        List<BtTransport.Peer> out = new java.util.ArrayList<BtTransport.Peer>(wifi.peers());
+        Set<Integer> onWifi = new HashSet<Integer>();
+        long now = System.currentTimeMillis();
+        for (BtTransport.Peer p : out) if (now - p.seen < 6000 && !wifi.failing(p)) onWifi.add(p.nodeId);
+        for (BtTransport.Peer p : bt.peers()) if ("ble".equals(p.transport) && !onWifi.contains(p.nodeId)) out.add(p);
+        return out;
+    }
+
+    /** ¿El enlace directo con este nodo va por Bluetooth? (para pasarlo a Wi-Fi si se puede) */
+    private boolean directByBt(int id) {
+        Mesh.Link l = mesh.directLink(id);
+        return l instanceof SocketLink && !"wifi".equals(((SocketLink) l).transport);
     }
 
     /** Conecta con todos los que están en mi canal y aún no oigo. */
     int connectAll() {
         int n = 0;
-        for (BtTransport.Peer p : bt.peers()) {
-            if (!"ble".equals(p.transport) || p.connecting || p.channel != channel) continue;
+        for (BtTransport.Peer p : reachable()) {
+            if (p.connecting || p.channel != channel) continue;
             if (mesh.isDirect(p.nodeId) || inMesh(p.nodeId)) continue;
             connect(p.key); n++;
         }
@@ -313,6 +368,7 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
         long now = System.currentTimeMillis();
         mesh.tick();
         bt.prune(20000);
+        wifi.prune(12000);
         // emisores que dejaron de llegar (se perdió el TALK_END o se alejó)
         java.util.List<Integer> gone = new java.util.ArrayList<Integer>();
         synchronized (talkers) { for (Talker t : talkers.values()) if (now - t.lastAudio > 1500) gone.add(t.id); }
@@ -320,17 +376,22 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
         // límite de tiempo de transmisión, como en las radios de verdad
         if (ptt && now - pttSince > MAX_TX_MS) { ptt(false); emit("warn", obj("text", "Tiempo máximo de transmisión (60 s)")); }
         // reconexión automática con los compañeros y, si se pide, con todo el canal
-        for (BtTransport.Peer p : bt.peers()) {
-            if (!"ble".equals(p.transport) || p.connecting || now - p.seen > 6000) continue;
-            if (mesh.isDirect(p.nodeId)) continue;
+        List<BtTransport.Peer> cand = reachable();
+        for (BtTransport.Peer p : wifi.peers()) if (wifi.failing(p)) { BtTransport.Peer b = blePeer(p.nodeId); if (b != null && !cand.contains(b)) cand.add(b); }
+        for (BtTransport.Peer p : cand) {
+            if (p.connecting || now - p.seen > 6000) continue;
+            boolean isWifi = "wifi".equals(p.transport);
+            if (isWifi && wifi.failing(p)) continue; // la Wi-Fi no llega a este compañero: se usa su entrada Bluetooth
+            // ya enlazado: solo se rehace si va por Bluetooth y ahora se puede por Wi-Fi
+            if (mesh.isDirect(p.nodeId) && !(isWifi && directByBt(p.nodeId))) continue;
             boolean fav; synchronized (favorites) { fav = favorites.contains(p.nodeId); }
-            boolean want = fav || (autoJoin && p.channel == channel && !inMesh(p.nodeId));
+            boolean want = fav || mesh.isDirect(p.nodeId) || (autoJoin && p.channel == channel && !inMesh(p.nodeId));
             if (!want) continue;
             Long last = lastAttempt.get(p.key);
             long wait = nodeId < p.nodeId ? 6000 : 11000; // escalonado para no llamarse a la vez
             if (last != null && now - last < wait) continue;
             lastAttempt.put(p.key, now);
-            bt.connect(p.key);
+            dial(p, true);
         }
         Notifier nt = notifier;
         if (nt != null) {
@@ -364,7 +425,7 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
     void emitState() {
         J s = obj("id", Integer.toHexString(nodeId)).put2("name", name).put2("color", color).put2("channel", channel)
                 .put2("ptt", ptt).put2("btAvailable", bt.available()).put2("btOn", bt.enabled())
-                .put2("advertising", bt.isAdvertising()).put2("scanning", bt.isScanning()).put2("links", mesh.linkCount())
+                .put2("advertising", bt.isAdvertising()).put2("scanning", bt.isScanning()).put2("wifi", wifi.active()).put2("links", mesh.linkCount())
                 .put2("radioFx", radioFx).put2("roger", roger).put2("autoJoin", autoJoin).put2("vibrate", vibrate)
                 .put2("channels", CHANNELS).put2("error", bt.lastError);
         emit("state", s);
@@ -373,7 +434,12 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
     void emitPeers() {
         JSONArray a = new JSONArray();
         long now = System.currentTimeMillis();
-        List<BtTransport.Peer> list = bt.peers();
+        // cada walkie una sola vez: Wi-Fi si funciona, si no BLE; más los emparejados que aún no sabemos quiénes son
+        List<BtTransport.Peer> list = new java.util.ArrayList<BtTransport.Peer>();
+        Set<Integer> ids = new HashSet<Integer>();
+        for (BtTransport.Peer p : wifi.peers()) if (!wifi.failing(p) && ids.add(p.nodeId)) list.add(p);
+        for (BtTransport.Peer p : bt.peers()) if ("ble".equals(p.transport) && ids.add(p.nodeId)) list.add(p);
+        for (BtTransport.Peer p : bt.peers()) if (!"ble".equals(p.transport) && (p.nodeId == 0 || !ids.contains(p.nodeId))) list.add(p);
         for (BtTransport.Peer p : list) {
             boolean fav; synchronized (favorites) { fav = favorites.contains(p.nodeId); }
             boolean direct = p.nodeId != 0 && mesh.isDirect(p.nodeId);
@@ -391,7 +457,8 @@ final class Radio implements BtTransport.Callback, Mesh.Listener {
         synchronized (talkers) { talking.addAll(talkers.keySet()); }
         for (Mesh.Node n : mesh.roster())
             a.put(obj("id", Integer.toHexString(n.id)).put2("name", n.name).put2("color", n.color).put2("channel", n.channel)
-                    .put2("direct", n.direct != null).put2("talking", talking.contains(n.id)));
+                    .put2("direct", n.direct != null).put2("talking", talking.contains(n.id))
+                    .put2("via", n.direct instanceof SocketLink ? ((SocketLink) n.direct).transport : ""));
         emit("roster", obj("list", a));
     }
 

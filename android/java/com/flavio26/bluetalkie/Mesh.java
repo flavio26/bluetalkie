@@ -19,6 +19,8 @@ public final class Mesh {
         void close();
         /** true si este extremo inició la conexión. */
         boolean outgoing();
+        /** Prioridad del enlace (Wi-Fi 1, Bluetooth 0): con dos enlaces al mismo nodo se queda el de más prioridad. */
+        default int priority() { return 0; }
     }
 
     public interface Listener {
@@ -93,6 +95,9 @@ public final class Mesh {
 
     public synchronized List<Node> roster() { return new ArrayList<Node>(nodes.values()); }
 
+    /** Enlace directo con un nodo (o null). */
+    public synchronized Link directLink(int id) { Node n = nodes.get(id); return n == null ? null : n.direct; }
+
     public synchronized boolean isDirect(int id) { Node n = nodes.get(id); return n != null && n.direct != null; }
 
     /** Paquete recibido por un enlace. */
@@ -110,7 +115,8 @@ public final class Mesh {
                     Node n = node(origin);
                     if (n.direct != null && n.direct != from) {
                         // conexión duplicada (ambos se llamaron a la vez): misma regla en ambos lados
-                        boolean keepNew = from.outgoing() == (self < origin);
+                        int pn = from.priority(), po = n.direct.priority();
+                        boolean keepNew = pn != po ? pn > po : from.outgoing() == (self < origin);
                         Link drop = keepNew ? n.direct : from;
                         if (keepNew) { linkNode.remove(n.direct); n.direct = from; linkNode.put(from, origin); }
                         closeIt = drop;

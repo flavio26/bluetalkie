@@ -1,6 +1,6 @@
 # BlueTalkie
 
-Walkie-talkie por Bluetooth para Android. Sin Internet ni cuentas: los móviles cercanos con BlueTalkie se encuentran con el radar, se conectan y todos los del mismo canal se oyen entre sí.
+Walkie-talkie por Bluetooth o Wi-Fi local para Android. Sin Internet ni cuentas: los móviles cercanos (o en la misma Wi-Fi) con BlueTalkie se encuentran con el radar, se conectan y todos los del mismo canal se oyen entre sí.
 
 ![Walkie](docs/rx.png)
 
@@ -9,14 +9,18 @@ Walkie-talkie por Bluetooth para Android. Sin Internet ni cuentas: los móviles 
 - Radar de walkies cercanos con distancia aproximada y canal; conectar con uno o con todos los del canal.
 - Malla: cada móvil reenvía la voz a los demás (hasta 8 saltos), así se oyen también los que no están conectados directamente.
 - 16 canales, 10 colores de carcasa, indicativo (tu nombre), tecla CALL, sonido de radio y pitido roger opcionales, vibración.
+- Voz por la misma Wi-Fi (router o zona Wi-Fi de un móvil) sin Internet: más alcance y calidad; si un compañero está por Wi-Fi y Bluetooth, se usa la Wi-Fi.
+- Aviso de actualización: busca versiones nuevas en GitHub (por Wi-Fi o datos), descarga, comprueba la huella SHA-256 e instala.
 - Funciona con la pantalla apagada (servicio en primer plano).
 
 ## Requisitos
 - Android 10 o superior con Bluetooth LE. Alcance típico 10–40 m por salto.
-- Permisos: Bluetooth (dispositivos cercanos) y micrófono.
+- Permisos: Bluetooth (dispositivos cercanos) y micrófono; instalar apps desconocidas solo para actualizar.
+- Wi-Fi: las redes de empresa o de invitados suelen aislar los móviles entre sí; en ese caso usa la zona Wi-Fi de un móvil o el Bluetooth.
 
 ## Técnica
 - Descubrimiento por anuncio BLE; enlace L2CAP CoC (respaldo RFCOMM para móviles emparejados).
+- Wi-Fi: anuncio UDP broadcast (puerto 47042) cada 2 s y enlace TCP (47043) a la misma malla.
 - Voz IMA ADPCM a 16 kHz en bloques de 40 ms (64 kbit/s), cola anti-cortes por emisor.
 - Interfaz en WebView (`index.html`, `css/`, `src/`), núcleo en Java (`android/java/`).
 

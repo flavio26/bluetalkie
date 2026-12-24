@@ -13,6 +13,7 @@
     <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .55 0"/></filter>
   </defs>
   <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 5V2l5 5L7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.5a9.3 9.3 0 0 1 12.4 0M9.1 16a4.6 4.6 0 0 1 5.8 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><circle cx="12" cy="19.3" r="1.7" fill="currentColor"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2.5 15a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 12l6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></symbol>
   <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.8 20c.6-3.7 3-5.6 6.2-5.6s5.6 1.9 6.2 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15.5 4.9a3.3 3.3 0 0 1 0 6.3M18 14.8c1.8.8 2.9 2.5 3.2 5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -20,6 +21,7 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M7 6.3a7.5 7.5 0 1 0 10 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
   <symbol id="i-walkie" viewBox="0 0 24 32"><rect x="5" y="0" width="2.4" height="9" rx="1.2" fill="#1b1e22"/><rect x="3" y="7" width="18" height="24" rx="4" fill="currentColor"/><rect x="3" y="7" width="18" height="24" rx="4" fill="url(#wk-shade)"/><rect x="6" y="10.5" width="12" height="6.5" rx="1.2" fill="#a9c06f" stroke="#111" stroke-width=".8"/><g fill="#111" opacity=".55"><circle cx="8" cy="21" r=".9"/><circle cx="11" cy="21" r=".9"/><circle cx="14" cy="21" r=".9"/><circle cx="17" cy="21" r=".9"/><circle cx="8" cy="24" r=".9"/><circle cx="11" cy="24" r=".9"/><circle cx="14" cy="24" r=".9"/><circle cx="17" cy="24" r=".9"/></g><rect x="7" y="26.4" width="10" height="2.6" rx="1.3" fill="#1b1e22"/></symbol>
   <linearGradient id="wk-shade" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></linearGradient>
@@ -37,7 +39,7 @@
       <i class="grain"></i>
       <i class="grip l"></i><i class="grip r"></i>
       <i class="screw s1"></i><i class="screw s2"></i><i class="screw s3"></i><i class="screw s4"></i>
-      <div class="brand"><span class="logo">Blue<b>Talkie</b></span><span class="model">BT-16 · 16 CANALES · BLUETOOTH</span></div>
+      <div class="brand"><span class="logo">Blue<b>Talkie</b></span><span class="model">BT-16 · 16 CANALES · BLUETOOTH · WI-FI</span></div>
 
       <div class="lcd-row">
         <button class="chbtn" id="chUp" aria-label="Canal arriba"><span>▲</span></button>
@@ -45,9 +47,10 @@
           <div class="lcd" id="lcd">
             <div class="lcd-top">
               <svg class="ic bt"><use href="#i-bt"/></svg>
+              <svg class="ic wf off" id="lcdWifi"><use href="#i-wifi"/></svg>
               <span class="bars" id="lcdBars"><i></i><i></i><i></i><i></i></span>
               <span class="ppl" id="lcdPpl">0</span>
-              <span class="flags"><b id="fFx">FX</b><b id="fRog">ROG</b><b id="fLock">LCK</b></span>
+              <span class="flags"><b id="fFx">FX</b><b id="fRog">ROG</b><b id="fLock">LCK</b><b id="fUpd" class="upd">UPD</b></span>
               <span class="batt" id="lcdBatt"><i></i></span>
               <span class="clock" id="lcdClock">00:00</span>
             </div>
@@ -76,7 +79,7 @@
         <button class="key" id="kCall"><svg class="ic"><use href="#i-bell"/></svg><span>CALL</span></button>
         <button class="key" id="kRadar"><svg class="ic"><use href="#i-radar"/></svg><span>RADAR</span></button>
         <button class="key" id="kGroup"><svg class="ic"><use href="#i-group"/></svg><span>GRUPO</span><em class="badge" id="badge">0</em></button>
-        <button class="key" id="kMenu"><svg class="ic"><use href="#i-menu"/></svg><span>MENÚ</span></button>
+        <button class="key" id="kMenu"><svg class="ic"><use href="#i-menu"/></svg><span>MENÚ</span><em class="badge dot" id="badgeMenu">1</em></button>
       </div>
     </div>
   </div>
@@ -108,6 +111,12 @@
 <!-- Menú -->
 <section class="sheet" id="sheetMenu" aria-label="Menú">
   <header><h2>Menú</h2><p>Tu walkie</p><button class="close" data-close><svg class="ic"><use href="#i-x"/></svg></button></header>
+  <div class="upd-card" id="updCard">
+    <div class="upd-head"><svg class="ic"><use href="#i-down"/></svg><div><b id="updTitle">Nueva versión</b><small id="updSub"></small></div></div>
+    <p class="upd-notes" id="updNotes"></p>
+    <div class="upd-bar" id="updBar"><i id="updFill"></i></div>
+    <button class="btn primary" id="updBtn">Actualizar ahora</button>
+  </div>
   <label class="field"><span>Indicativo (tu nombre en la radio)</span><input id="inName" maxlength="20" autocomplete="off" spellcheck="false"></label>
   <div class="field"><span>Color del walkie</span><div class="swatches" id="swatches"></div></div>
   <div class="field"><span>Canal</span><div class="chgrid" id="chGrid"></div></div>
@@ -121,7 +130,8 @@
     <button class="btn ghost" id="mBt">Ajustes de Bluetooth</button>
     <button class="btn danger" id="mOff"><svg class="ic"><use href="#i-power"/></svg> Apagar la radio</button>
   </div>
-  <p class="about">BlueTalkie 1.0 · voz por Bluetooth sin Internet ni cuentas · alcance típico 10–40 m por salto</p>
+  <div class="about-row"><span id="verLabel">BlueTalkie</span><button class="btn sm ghost" id="updCheck">Buscar actualizaciones</button></div>
+  <p class="about">Voz por Bluetooth o por la misma Wi-Fi (router o zona Wi-Fi de un móvil), sin Internet ni cuentas · Bluetooth: 10–40 m por salto. Solo usa Internet (Wi-Fi o datos) para buscar actualizaciones.</p>
 </section>
 
 <!-- Permisos / Bluetooth apagado -->

@@ -230,6 +230,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.25;
 .who small .tag{display:inline-block;padding:1px 7px;border-radius:8px;background:#26303a;color:#c8d2dc;margin-right:5px;font-weight:700}
 .who small .tag.me{background:rgba(255,184,28,.18);color:#ffcf5c}
 .who small .tag.live{background:rgba(83,210,138,.18);color:#7fe8aa}
+.who small .tag.wifi{background:rgba(64,170,255,.18);color:#8fd3ff}
 .who small .tag.talk{background:rgba(255,74,51,.2);color:#ff9a88}
 .sig{display:flex;align-items:flex-end;gap:2px;height:16px;flex:none}
 .sig i{width:4px;border-radius:1px;background:#3a444f}
@@ -300,3 +301,21 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.25;
 .callfx span{font-size:18px;font-weight:700}
 @keyframes callflash{from{opacity:.65}to{opacity:1}}
 @keyframes ring{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+
+/* ---------- actualización ---------- */
+.flags b.upd.on{animation:blink 1s steps(2) infinite}
+.badge.dot{background:#2b9bff;box-shadow:0 0 0 2px #1d2128,0 0 10px rgba(43,155,255,.7)}
+.upd-card{display:none;margin:0 0 16px;padding:14px;border-radius:16px;
+  background:linear-gradient(160deg,rgba(43,155,255,.18),rgba(43,155,255,.05));border:1px solid rgba(80,170,255,.4)}
+.upd-card.on{display:block}
+.upd-head{display:flex;align-items:center;gap:12px}
+.upd-head .ic{width:34px;height:34px;padding:7px;border-radius:12px;background:#2b9bff;color:#fff;flex:none}
+.upd-head b{display:block;font-size:16px}
+.upd-head small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.upd-notes{color:#b9c4cf;font-size:13px;line-height:1.45;margin:10px 2px 0;white-space:pre-line;max-height:7.4em;overflow:hidden}
+.upd-notes:empty{display:none}
+.upd-bar{display:none;height:8px;border-radius:4px;background:#26303a;margin:12px 0 2px;overflow:hidden}
+.upd-bar.on{display:block}
+.upd-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2b9bff,#6cc4ff);transition:width .2s}
+.upd-card .btn{width:100%;margin-top:12px}
+.about-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 2px 0;color:#9aa6b2;font-size:13px}

@@ -3,3 +3,4 @@ android/dist/
 *.jks
 *.keystore
 __pycache__/
+BACKUP/

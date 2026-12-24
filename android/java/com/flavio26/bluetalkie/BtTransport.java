@@ -52,6 +52,7 @@ final class BtTransport implements SocketLink.Owner {
     static final class Peer {
         String key; BluetoothDevice dev; int nodeId; String name = ""; int color, channel, psm, rssi;
         long seen; boolean bonded, connecting; String transport;
+        String ip; int port; volatile long ipSeen, failUntil; // solo Wi-Fi
     }
 
     private final Context ctx;
@@ -134,7 +135,11 @@ final class BtTransport implements SocketLink.Owner {
     }
 
     private void attach(BluetoothSocket s, boolean outgoing, String transport) {
-        SocketLink l = new SocketLink(s, outgoing, transport, this);
+        String addr = "?";
+        try { addr = s.getRemoteDevice().getAddress(); } catch (Throwable ignored) {}
+        SocketLink l;
+        try { l = new SocketLink(s.getInputStream(), s.getOutputStream(), s, addr, outgoing, transport, this); }
+        catch (Throwable e) { try { s.close(); } catch (Throwable ignored) {} return; }
         links.add(l);
         l.start();
         cb.onLinkUp(l);

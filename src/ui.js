@@ -10,7 +10,7 @@
 
   var S = {
     me: { name: '', color: 0, channel: 1, ptt: false, btOn: true, btAvailable: true, links: 0, radioFx: true, roger: true, autoJoin: false, vibrate: true, channels: 16 },
-    perms: { ok: true }, peers: [], roster: [], talking: [], vol: 8, volMax: 15,
+    perms: { ok: true }, upd: { state: 'idle', has: false, current: '' }, peers: [], roster: [], talking: [], vol: 8, volMax: 15,
     tx: 0, rx: 0, latched: false, msg: null, msgUntil: 0, litUntil: 0, sheet: null, gotState: false
   };
 
@@ -78,6 +78,18 @@
     var d = Math.pow(10, (-62 - rssi) / 22);
     return d < 1 ? 'muy cerca' : d < 3 ? 'a ~' + d.toFixed(1).replace('.', ',') + ' m' : 'a ~' + Math.round(d) + ' m';
   }
+  function isWifi(p) { return p.transport === 'wifi'; }
+  /** Walkies vistos hace poco por BLE o Wi-Fi; si uno está en ambos, solo la entrada Wi-Fi. */
+  function nearPeers() {
+    var wifiIds = {};
+    S.peers.forEach(function (p) { if (isWifi(p) && p.ago <= 20) wifiIds[p.id] = 1; });
+    return S.peers.filter(function (p) {
+      if (p.ago > 20) return false;
+      if (isWifi(p)) return true;
+      return p.transport === 'ble' && !wifiIds[p.id];
+    });
+  }
+  function viaText(v) { return v === 'wifi' ? 'Wi-Fi' : v ? 'Bluetooth' : ''; }
   function bars(rssi) { return rssi >= -60 ? 4 : rssi >= -72 ? 3 : rssi >= -84 ? 2 : rssi ? 1 : 0; }
 
   /* ---------------------------------------------------------------- LCD */
@@ -92,9 +104,11 @@
     for (var i = 0; i < 4; i++) b[i].classList.toggle('on', i < nb);
     $('lcdPpl').textContent = members;
     document.querySelector('.lcd .bt').classList.toggle('off', !me.btOn);
+    $('lcdWifi').classList.toggle('off', !me.wifi);
     $('fFx').classList.toggle('on', me.radioFx);
     $('fRog').classList.toggle('on', me.roger);
     $('fLock').classList.toggle('on', S.latched);
+    $('fUpd').classList.toggle('on', !!S.upd.has);
     $('fTx').classList.toggle('on', me.ptt);
     $('fTx').classList.toggle('blink', me.ptt);
     $('fRx').classList.toggle('on', S.talking.length > 0 && !me.ptt);
@@ -102,7 +116,8 @@
     if (me.ptt) t = 'TX ▶ ' + (members ? 'TE OYEN ' + members : 'NADIE CONECTADO');
     else if (S.talking.length) t = '◀ ' + S.talking.map(function (x) { return x.name || 'ALGUIEN'; }).join(' + ');
     else if (S.msg && now < S.msgUntil) t = S.msg;
-    else if (!me.btOn) t = 'BLUETOOTH APAGADO';
+    else if (!me.btOn && !me.wifi) t = 'BLUETOOTH APAGADO';
+    else if (S.upd.has && !members) t = 'NUEVA VERSION ' + S.upd.latest.replace(/^v/i, '') + ' · PULSA MENU';
     else if (members) t = (me.name || '') + ' · ' + members + (members === 1 ? ' EN CANAL' : ' EN CANAL');
     else if (S.roster.length) t = 'COMPAÑEROS EN OTRO CANAL';
     else t = 'SIN COMPAÑEROS · PULSA RADAR';
@@ -218,6 +233,7 @@
   }
 
   var chT;
+  var pendingCh = 0, pendingUntil = 0;
   function setChannel(c) {
     var max = S.me.channels || 16;
     if (c < 1) c = max; if (c > max) c = 1;
@@ -226,8 +242,8 @@
     renderAll();
     var others = S.roster.filter(function (n) { return n.channel === c; }).length;
     lcdMsg('CANAL ' + pad2(c) + (others ? ' · ' + others + ' AQUÍ' : ''), 1800);
-    clearTimeout(chT);
-    chT = setTimeout(function () { N.setProfile(S.me.name, S.me.color, S.me.channel); }, 250);
+    clearTimeout(chT); pendingCh = c;
+    chT = setTimeout(function () { N.setProfile(S.me.name, S.me.color, S.me.channel); pendingUntil = Date.now() + 400; pendingCh = 0; }, 250);
   }
   function setVolume(v) {
     S.vol = v; renderKnobs();
@@ -284,10 +300,15 @@
     x.strokeStyle = '#fff'; x.lineWidth = 3; x.stroke();
     // compañeros
     x.font = 'bold 22px Roboto, sans-serif'; x.textAlign = 'center';
-    S.peers.forEach(function (p) {
-      if (p.transport !== 'ble' || p.ago > 20) return;
-      var ang = hashAngle(p.id), dist = Math.max(0.2, Math.min(0.92, (-(p.rssi || -80) - 38) / 62));
+    var placed = [];
+    nearPeers().forEach(function (p) {
+      var wf = isWifi(p);
+      var ang = hashAngle(p.id), dist = wf ? 0.34 + (hashAngle(p.id + 'w') / (Math.PI * 2)) * 0.4 : Math.max(0.2, Math.min(0.92, (-(p.rssi || -80) - 38) / 62));
       var px = Math.cos(ang) * R * dist, py = Math.sin(ang) * R * dist;
+      for (var k = 0; k < 8 && placed.some(function (q) { return Math.abs(q[0] - px) < 90 && Math.abs(q[1] - py) < 64; }); k++) {
+        ang += 0.55; px = Math.cos(ang) * R * dist; py = Math.sin(ang) * R * dist; // que no se pisen los nombres
+      }
+      placed.push([px, py]);
       var diff = ((a - ang) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
       var glow = Math.max(0, 1 - diff / 2.2);
       x.globalAlpha = 0.45 + glow * 0.55;
@@ -298,6 +319,7 @@
       x.globalAlpha = 1;
       x.fillStyle = 'rgba(220,255,230,.95)';
       x.fillText(p.name || '¿?', px, py - 26);
+      if (wf) { x.font = 'bold 16px Roboto, sans-serif'; x.fillStyle = '#8fd3ff'; x.fillText('WI-FI', px, py + 38); x.font = 'bold 22px Roboto, sans-serif'; }
     });
     x.restore();
   }
@@ -312,19 +334,20 @@
   function sigHtml(n) { var h = '<span class="sig">'; for (var i = 0; i < 4; i++) h += '<i class="' + (i < n ? 'on' : '') + '"></i>'; return h + '</span>'; }
   function renderPeers() {
     if (S.sheet !== 'sheetRadar') return;
-    var ble = S.peers.filter(function (p) { return p.transport === 'ble' && p.ago <= 20; });
+    var ble = nearPeers();
     var bonded = S.peers.filter(function (p) { return p.transport === 'bt'; });
-    ble.sort(function (a, b) { return (b.channel === S.me.channel) - (a.channel === S.me.channel) || b.rssi - a.rssi; });
-    $('radarSub').textContent = ble.length ? ble.length + (ble.length === 1 ? ' walkie cerca' : ' walkies cerca') : 'Buscando walkies cercanos…';
+    ble.sort(function (a, b) { return (b.channel === S.me.channel) - (a.channel === S.me.channel) || isWifi(b) - isWifi(a) || b.rssi - a.rssi; });
+    var nw = ble.filter(isWifi).length;
+    $('radarSub').textContent = ble.length ? ble.length + (ble.length === 1 ? ' walkie cerca' : ' walkies cerca') + (nw ? ' · ' + nw + ' por Wi-Fi' : '') : 'Buscando walkies cercanos…';
     $('caCh').textContent = S.me.channel;
     var pending = ble.filter(function (p) { return p.channel === S.me.channel && !p.direct && !p.mesh; }).length;
     $('connectAll').disabled = !pending;
     $('peerList').innerHTML = ble.length ? ble.map(function (p) {
       var same = p.channel === S.me.channel;
       return '<li>' + walkieSvg(p.color) + '<div class="who"><b>' + esc(p.name || 'Walkie') + '</b><small>' +
-        '<span class="tag' + (same ? ' me' : '') + '">' + (same ? 'Tu canal' : 'Canal ' + p.channel) + '</span>' + distance(p.rssi) + '</small></div>' +
-        sigHtml(bars(p.rssi)) + peerButton(p) + '</li>';
-    }).join('') : '<li class="empty">Pide a tus compañeros que abran BlueTalkie cerca de ti</li>';
+        '<span class="tag' + (same ? ' me' : '') + '">' + (same ? 'Tu canal' : 'Canal ' + p.channel) + '</span>' + (isWifi(p) ? '<span class="tag wifi">Wi-Fi</span>' : distance(p.rssi)) + '</small></div>' +
+        sigHtml(isWifi(p) ? 4 : bars(p.rssi)) + peerButton(p) + '</li>';
+    }).join('') : '<li class="empty">Pide a tus compañeros que abran BlueTalkie cerca de ti o en tu misma Wi-Fi</li>';
     $('bondedTitle').style.display = $('bondedHint').style.display = '';
     $('bondedList').innerHTML = bonded.length ? bonded.map(function (p) {
       return '<li>' + walkieSvg(5) + '<div class="who"><b>' + esc(p.name) + '</b><small>Emparejado · Bluetooth clásico</small></div>' +
@@ -344,7 +367,7 @@
       return '<li>' + walkieSvg(n.color) + '<div class="who"><b>' + esc(n.name || 'Walkie') + '</b><small>' +
         (talking[n.id] || n.talking ? '<span class="tag talk">Hablando</span>' : '') +
         '<span class="tag' + (same ? ' live' : '') + '">' + (same ? 'Tu canal' : 'Canal ' + n.channel) + '</span>' +
-        (n.direct ? 'Directo' : 'Por relevo') + '</small></div>' +
+        (n.direct ? 'Directo' + (n.via ? ' · ' + viaText(n.via) : '') : 'Por relevo') + '</small></div>' +
         (n.direct ? '<button class="btn sm danger" data-disc="' + n.id + '">Desconectar</button>' : '') + '</li>';
     }).join('');
     if (!S.roster.length) rows += '<li class="empty">Abre el radar y toca “Conectar” en un compañero</li>';
@@ -359,6 +382,7 @@
     var busy = {}; S.roster.forEach(function (n) { busy[n.channel] = 1; });
     var h = ''; for (var c = 1; c <= (S.me.channels || 16); c++) h += '<button class="' + (c === S.me.channel ? 'on ' : '') + (busy[c] ? 'busy' : '') + '" data-ch="' + c + '">' + c + '<i></i></button>';
     $('chGrid').innerHTML = h;
+    renderUpdate();
     $('oFx').checked = S.me.radioFx; $('oRog').checked = S.me.roger; $('oVib').checked = S.me.vibrate; $('oAuto').checked = S.me.autoJoin;
   }
   function commitName() {
@@ -367,13 +391,51 @@
   }
   function sendOptions() { N.setOptions($('oFx').checked, $('oRog').checked, $('oAuto').checked, $('oVib').checked); }
 
+  /* ---------------------------------------------------------------- actualización */
+  function mb(n) { return n ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : ''; }
+  function renderUpdate() {
+    var u = S.upd, st = u.state, lat = String(u.latest || '').replace(/^v/i, '');
+    $('badgeMenu').classList.toggle('on', !!u.has);
+    if (S.sheet !== 'sheetMenu') return;
+    $('verLabel').textContent = 'BlueTalkie ' + (u.current || '');
+    var chk = $('updCheck');
+    chk.disabled = st === 'checking' || st === 'downloading' || st === 'installing';
+    chk.innerHTML = st === 'checking' ? '<span class="spin"></span> Buscando…' : 'Buscar actualizaciones';
+    var card = $('updCard'), show = u.has || st === 'downloading' || st === 'ready' || st === 'permission' || st === 'installing';
+    card.classList.toggle('on', !!show);
+    if (!show) return;
+    var btn = $('updBtn'), bar = $('updBar'), sub = [mb(u.size), 'con Wi-Fi o datos'].filter(Boolean).join(' · ');
+    $('updTitle').textContent = 'Nueva versión ' + lat;
+    $('updNotes').textContent = st === 'available' ? cleanNotes(u.notes) : '';
+    bar.classList.toggle('on', st === 'downloading' || st === 'ready' || st === 'installing');
+    $('updFill').style.width = (st === 'downloading' ? u.progress : 100) + '%';
+    btn.disabled = st === 'downloading' || st === 'installing';
+    if (st === 'downloading') { btn.innerHTML = '<span class="spin"></span> Descargando ' + (u.progress || 0) + ' %'; sub = 'No cierres la app'; }
+    else if (st === 'installing') { btn.innerHTML = '<span class="spin"></span> Abriendo instalador…'; sub = 'Pulsa “Actualizar” o “Instalar” en la ventana de Android'; }
+    else if (st === 'ready') { btn.textContent = 'Instalar'; sub = 'Descargada y comprobada'; }
+    else if (st === 'permission') { btn.textContent = 'Dar permiso e instalar'; sub = 'Activa “Permitir de esta fuente” para BlueTalkie y vuelve'; }
+    else btn.textContent = 'Actualizar ahora';
+    $('updSub').textContent = 'Tienes la ' + (u.current || '') + ' · ' + sub;
+  }
+  function cleanNotes(t) {
+    return String(t || '').split(/\r?\n/).filter(function (l) { return /^\s*[-*]\s/.test(l); })
+      .map(function (l) { return '• ' + l.replace(/^\s*[-*]\s+/, ''); }).slice(0, 4).join('\n');
+  }
+  function onUpdate(d) {
+    var prev = S.upd; S.upd = d;
+    if (d.has && !prev.has && prev.current) { toast('Hay una versión nueva de BlueTalkie: ' + String(d.latest).replace(/^v/i, '')); }
+    if (d.state === 'none' && prev.state === 'checking') toast('Tienes la última versión (' + d.current + ')');
+    if ((d.state === 'error' || d.state === 'offline' || d.state === 'ready' || d.state === 'available') && d.error && d.error !== prev.error) toast(d.error);
+    renderUpdate(); renderLcd();
+  }
+
   /* ---------------------------------------------------------------- puerta */
-  function gateOk() { return S.perms.ok && S.me.btAvailable && S.me.btOn; }
+  function gateOk() { return S.perms.ok && ((S.me.btAvailable && S.me.btOn) || !!S.me.wifi); }
   function renderGate() {
     var g = $('gate'), title, text, btn, alt;
-    if (!S.perms.ok) { title = 'Enciende tu walkie'; text = 'BlueTalkie necesita Bluetooth para encontrar a tus compañeros cercanos y el micrófono para hablar. No usa Internet ni guarda nada fuera del móvil.'; btn = 'Dar permisos'; alt = 'Abrir ajustes de la app'; }
+    if (!S.perms.ok) { title = 'Enciende tu walkie'; text = 'BlueTalkie necesita Bluetooth para encontrar a tus compañeros cercanos y el micrófono para hablar. No necesita Internet ni guarda nada fuera del móvil.'; btn = 'Dar permisos'; alt = 'Abrir ajustes de la app'; }
     else if (!S.me.btAvailable) { title = 'Sin Bluetooth'; text = 'Este móvil no tiene Bluetooth compatible.'; btn = null; alt = null; }
-    else if (!S.me.btOn) { title = 'Bluetooth apagado'; text = 'Enciende el Bluetooth para hablar con los walkies cercanos.'; btn = 'Encender Bluetooth'; alt = 'Abrir ajustes de Bluetooth'; }
+    else if (!S.me.btOn) { title = 'Bluetooth apagado'; text = 'Enciende el Bluetooth para hablar con los walkies cercanos, o conéctate a la misma Wi-Fi que tus compañeros (vale la zona Wi-Fi de un móvil).'; btn = 'Encender Bluetooth'; alt = 'Abrir ajustes de Bluetooth'; }
     var show = !gateOk() && S.gotState;
     g.classList.toggle('on', show);
     if (!show) return;
@@ -393,12 +455,15 @@
       switch (type) {
         case 'state': {
           var wasPtt = S.me.ptt;
+          var keepCh = pendingCh || (Date.now() < pendingUntil && d.channel !== S.me.channel ? S.me.channel : 0);
           for (var k in d) S.me[k] = d[k];
+          if (keepCh) S.me.channel = keepCh; // cambio de canal aún en camino hacia la radio
           if (pttHeld && !d.ptt && wasPtt) { $('ptt').classList.remove('down'); pttHeld = false; } // corte por límite de tiempo
           S.gotState = true;
           renderAll(); break;
         }
         case 'perms': S.perms = d; renderGate(); break;
+        case 'update': onUpdate(d); break;
         case 'peers': S.peers = d.list || []; renderPeers(); break;
         case 'roster': S.roster = d.list || []; renderGroup(); renderLcd(); if (S.sheet === 'sheetMenu') renderMenu(); break;
         case 'rx': {
@@ -472,6 +537,8 @@
     });
     $('btSettings').addEventListener('click', function () { N.openBluetoothSettings(); });
     $('mBt').addEventListener('click', function () { N.openBluetoothSettings(); });
+    $('updCheck').addEventListener('click', function () { haptic(); if (N.checkUpdate) N.checkUpdate(); });
+    $('updBtn').addEventListener('click', function () { haptic(); if (N.startUpdate) N.startUpdate(); });
     $('mOff').addEventListener('click', function (e) {
       var b = e.currentTarget;
       if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.lastChild.textContent = ' ¿Seguro? Toca otra vez'; return; }
@@ -491,6 +558,7 @@
     setInterval(function () { renderLcd(); renderLed(); }, 500);
 
     try { S.perms = JSON.parse(N.perms()); } catch (e) {}
+    try { if (N.updateInfo) S.upd = JSON.parse(N.updateInfo()); } catch (e) {}
     renderAll();
     N.hello();
   }

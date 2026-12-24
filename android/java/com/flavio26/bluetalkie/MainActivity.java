@@ -31,6 +31,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     private WebView web;
     private Radio radio;
+    private Updater upd;
     private AudioManager am;
     private static final int REQ_PERMS = 11, REQ_BT = 12;
     private boolean receiverOn;
@@ -75,6 +76,13 @@ public class MainActivity extends Activity {
                 web.post(new Runnable() { public void run() { web.evaluateJavascript(js, null); } });
             }
         });
+        upd = Updater.get(this);
+        upd.attach(this);
+        upd.setListener(new Updater.Listener() {
+            public void onUpdate(JSONObject info) { js("update", info.toString()); }
+        });
+        upd.watchNetwork();
+        upd.check(false);
         registerReceiver(btState, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
         receiverOn = true;
         if (missingPermissions().isEmpty()) bootRadio();
@@ -125,6 +133,11 @@ public class MainActivity extends Activity {
         if (req == REQ_BT) radio.onBluetoothState(radio.bt.enabled());
     }
 
+    private void js(String type, String json) {
+        final String code = "window.BT&&BT.onNative(" + JSONObject.quote(type) + "," + json + ")";
+        web.post(new Runnable() { public void run() { web.evaluateJavascript(code, null); } });
+    }
+
     private void pushPerms() {
         final String js = "window.BT&&BT.onNative('perms'," + permsJson() + ")";
         web.post(new Runnable() { public void run() { web.evaluateJavascript(js, null); } });
@@ -141,13 +154,15 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xFF101418);
     }
 
-    @Override protected void onResume() { super.onResume(); web.onResume(); immersive(); radio.emitAll(); pushVolume(); }
-    @Override protected void onPause() { super.onPause(); web.onPause(); radio.ptt(false); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); immersive(); radio.emitAll(); pushVolume(); upd.attach(this); upd.resumed(); upd.check(false); }
+    @Override protected void onPause() { super.onPause(); web.onPause(); radio.ptt(false); upd.paused(); }
 
     @Override
     protected void onDestroy() {
         if (receiverOn) { try { unregisterReceiver(btState); } catch (Throwable ignored) {} }
         radio.setUi(null);
+        upd.detach(this);
+        upd.setListener(null);
         super.onDestroy();
     }
 
@@ -203,7 +218,10 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() { public void run() { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); } });
         }
 
-        @JavascriptInterface public void hello() { radio.emitAll(); pushVolume(); pushPerms(); }
+        @JavascriptInterface public void hello() { radio.emitAll(); pushVolume(); pushPerms(); js("update", upd.info().toString()); }
+        @JavascriptInterface public String updateInfo() { return upd.info().toString(); }
+        @JavascriptInterface public void checkUpdate() { upd.check(true); }
+        @JavascriptInterface public void startUpdate() { runOnUiThread(new Runnable() { public void run() { upd.start(); } }); }
         @JavascriptInterface public void setProfile(String name, int color, int channel) { radio.setProfile(name, color, channel); }
         @JavascriptInterface public void setOptions(boolean fx, boolean roger, boolean auto, boolean vib) { radio.setOptions(fx, roger, auto, vib); }
         @JavascriptInterface public void scan(boolean fast) { radio.scan(fast); }
